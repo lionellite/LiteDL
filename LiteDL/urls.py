@@ -16,12 +16,13 @@ Including another URLconf
 """
 from django.contrib import admin
 from django.urls import path, include
-from . import views
-
-
+from .views import HomeView, about, terms, privacy
 
 urlpatterns = [
     path('admin/', admin.site.urls),
-    path('', views.home.as_view(), name="home"),
+    path('', HomeView.as_view(), name="home"),
+    path('about/', about, name='about'),
+    path('terms/', terms, name='terms'),
+    path('privacy/', privacy, name='privacy'),
     path('', include('downloader.urls')),
 ]

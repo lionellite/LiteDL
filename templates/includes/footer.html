@@ -1,0 +1,36 @@
+<footer class="bg-dark text-white py-4 mt-5">
+    <div class="container">
+        <div class="row">
+            <div class="col-md-4">
+                <h5>LiteDL</h5>
+                <p class="text-muted">Téléchargez facilement vos vidéos YouTube préférées en haute qualité.</p>
+            </div>
+            <div class="col-md-4">
+                <h5>Liens Rapides</h5>
+                <ul class="list-unstyled">
+                    <li><a href="{% url 'home' %}" class="text-white">Accueil</a></li>
+                    <li><a href="{% url 'about' %}" class="text-white">À propos</a></li>
+                    <li><a href="{% url 'terms' %}" class="text-white">Conditions d'utilisation</a></li>
+                    <li><a href="{% url 'privacy' %}" class="text-white">Politique de confidentialité</a></li>
+                </ul>
+            </div>
+            <div class="col-md-4">
+                <h5>Contact</h5>
+                <p class="text-muted">
+                    <i class="fas fa-envelope me-2"></i> contact@litedl.example.com<br>
+                    <i class="fas fa-globe me-2"></i> www.litedl.example.com
+                </p>
+                <div class="social-links">
+                    <a href="#" class="text-white me-2"><i class="fab fa-facebook-f"></i></a>
+                    <a href="#" class="text-white me-2"><i class="fab fa-twitter"></i></a>
+                    <a href="#" class="text-white me-2"><i class="fab fa-instagram"></i></a>
+                    <a href="#" class="text-white"><i class="fab fa-github"></i></a>
+                </div>
+            </div>
+        </div>
+        <hr class="bg-light">
+        <div class="text-center">
+            <p class="mb-0">&copy; {% now "Y" %} LiteDL. Tous droits réservés.</p>
+        </div>
+    </div>
+</footer>
