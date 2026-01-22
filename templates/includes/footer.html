@@ -1,36 +1,40 @@
-<footer class="bg-dark text-white py-4 mt-5">
+<footer>
     <div class="container">
-        <div class="row">
-            <div class="col-md-4">
-                <h5>LiteDL</h5>
-                <p class="text-muted">Téléchargez facilement vos vidéos YouTube préférées en haute qualité.</p>
-            </div>
-            <div class="col-md-4">
-                <h5>Liens Rapides</h5>
-                <ul class="list-unstyled">
-                    <li><a href="{% url 'home' %}" class="text-white">Accueil</a></li>
-                    <li><a href="{% url 'about' %}" class="text-white">À propos</a></li>
-                    <li><a href="{% url 'terms' %}" class="text-white">Conditions d'utilisation</a></li>
-                    <li><a href="{% url 'privacy' %}" class="text-white">Politique de confidentialité</a></li>
-                </ul>
-            </div>
-            <div class="col-md-4">
-                <h5>Contact</h5>
-                <p class="text-muted">
-                    <i class="fas fa-envelope me-2"></i> contact@litedl.example.com<br>
-                    <i class="fas fa-globe me-2"></i> www.litedl.example.com
-                </p>
-                <div class="social-links">
-                    <a href="#" class="text-white me-2"><i class="fab fa-facebook-f"></i></a>
-                    <a href="#" class="text-white me-2"><i class="fab fa-twitter"></i></a>
-                    <a href="#" class="text-white me-2"><i class="fab fa-instagram"></i></a>
-                    <a href="#" class="text-white"><i class="fab fa-github"></i></a>
+        <div class="row g-4">
+            <div class="col-lg-4">
+                <a class="navbar-brand mb-3 d-block" href="{% url 'home' %}">
+                    <span style="color: #ff4d4d;">Lite</span><span style="color: #2ecc71;">DL</span>
+                </a>
+                <p class="text-muted small">Le moyen le plus simple et le plus rapide de télécharger vos vidéos et musiques préférées depuis YouTube en haute qualité.</p>
+                <div class="d-flex gap-3 mt-4">
+                    <a href="#" class="text-gray-400 hover-primary"><i class="fab fa-twitter"></i></a>
+                    <a href="#" class="text-gray-400 hover-primary"><i class="fab fa-facebook"></i></a>
+                    <a href="#" class="text-gray-400 hover-primary"><i class="fab fa-instagram"></i></a>
                 </div>
             </div>
+            <div class="col-lg-2 ms-auto">
+                <h6 class="fw-bold mb-3">Produit</h6>
+                <ul class="list-unstyled small">
+                    <li class="mb-2"><a href="{% url 'home' %}" class="text-muted text-decoration-none">Télécharger</a></li>
+                    <li class="mb-2"><a href="{% url 'about' %}" class="text-muted text-decoration-none">À propos</a></li>
+                </ul>
+            </div>
+            <div class="col-lg-2">
+                <h6 class="fw-bold mb-3">Légal</h6>
+                <ul class="list-unstyled small">
+                    <li class="mb-2"><a href="{% url 'terms' %}" class="text-muted text-decoration-none">Conditions</a></li>
+                    <li class="mb-2"><a href="{% url 'privacy' %}" class="text-muted text-decoration-none">Confidentialité</a></li>
+                </ul>
+            </div>
         </div>
-        <hr class="bg-light">
-        <div class="text-center">
-            <p class="mb-0">&copy; {% now "Y" %} LiteDL. Tous droits réservés.</p>
+        <hr class="my-5 opacity-10">
+        <div class="row align-items-center">
+            <div class="col-md-6 text-center text-md-start">
+                <p class="text-muted small mb-0">&copy; {% now "Y" %} LiteDL. Tous droits réservés.</p>
+            </div>
+            <div class="col-md-6 text-center text-md-end mt-3 mt-md-0">
+                <p class="text-muted small mb-0">Fait avec <i class="fas fa-heart text-danger mx-1"></i> pour le web.</p>
+            </div>
         </div>
     </div>
 </footer>
