@@ -1,92 +1,110 @@
 {% extends 'base.html' %}
 {% load crispy_forms_tags %}
 
-{% block title %}Accueil - LiteDL - Téléchargez vos vidéos YouTube{% endblock %}
+{% block title %}Accueil - LiteDL{% endblock %}
 
 {% block content %}
-<div class="hero-section">
-    <div class="container">
-        <h1 class="hero-title">Téléchargez sans limites</h1>
-        <p class="lead text-muted mb-5">Convertissez et téléchargez vos vidéos YouTube préférées en MP4 ou MP3 en haute qualité.</p>
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="card shadow-sm">
+            <div class="card-body p-5">
+                <h1 class="text-center mb-4">Téléchargez des vidéos YouTube</h1>
+                <p class="text-center text-muted mb-4">Collez le lien de la vidéo YouTube que vous souhaitez télécharger</p>
 
-        <div class="download-form-container">
-            <form method="post" id="download-form" class="mb-4">
-                {% csrf_token %}
-                <div class="input-group-custom">
-                    <input type="url" name="video_url" id="id_video_url" placeholder="Collez le lien YouTube ici..." required>
-                    <button type="submit" class="btn btn-primary" id="download-btn">
-                        <i class="fas fa-search me-2"></i> Analyser
-                    </button>
-                </div>
-            </form>
+                <form method="post" class="mb-4" id="download-form">
+                    {% csrf_token %}
+                    <div class="input-group mb-3">
+                        {{ form.video_url|as_crispy_field }}
+                        <button type="submit" class="btn btn-primary" id="download-btn">
+                            <i class="fas fa-download me-2"></i> Télécharger
+                        </button>
+                    </div>
 
-            <div id="loading" class="text-center d-none my-5">
-                <div class="spinner-grow text-primary" role="status">
-                    <span class="visually-hidden">Chargement...</span>
-                </div>
-                <p class="mt-3 fw-medium text-primary">Analyse de la vidéo en cours...</p>
-            </div>
-
-            <div id="video-info" class="card d-none mb-5">
-                <div class="card-body">
-                    <div class="row align-items-center">
-                        <div class="col-md-5 mb-3 mb-md-0">
-                            <div class="thumbnail-container">
-                                <img id="video-thumbnail" src="" class="img-fluid w-100" alt="Miniature">
-                            </div>
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            {{ form.quality|as_crispy_field }}
                         </div>
-                        <div class="col-md-7 text-start">
-                            <h3 id="video-title" class="fw-bold mb-2 h4"></h3>
-                            <p id="video-channel" class="text-muted mb-2"></p>
-                            <div class="d-flex gap-3 mb-4">
-                                <span class="badge bg-light text-dark border"><i class="far fa-clock me-1 text-primary"></i> <span id="duration"></span></span>
-                                <span class="badge bg-light text-dark border"><i class="fas fa-check-circle me-1 text-success"></i> HD Disponible</span>
-                            </div>
-
-                            <h5 class="fw-bold mb-3">Options de téléchargement :</h5>
-                            <div id="download-options" class="d-flex flex-wrap gap-2">
-                                <!-- Options filled by JS -->
-                            </div>
+                        <div class="col-md-6">
+                            {{ form.format|as_crispy_field }}
                         </div>
                     </div>
-                </div>
-            </div>
-        </div>
-    </div>
-</div>
+                </form>
 
-<div class="container pb-5">
-    <div class="row g-4">
-        <div class="col-md-4">
-            <div class="card h-100 p-3">
-                <div class="card-body">
-                    <div class="feature-icon-wrapper bg-primary bg-opacity-10 text-primary">
-                        <i class="fas fa-bolt fa-lg"></i>
+                <div id="loading" class="text-center d-none">
+                    <div class="spinner-border text-primary" role="status">
+                        <span class="visually-hidden">Chargement...</span>
                     </div>
-                    <h5 class="fw-bold">Vitesse éclair</h5>
-                    <p class="text-muted small">Nos serveurs traitent vos demandes instantanément pour un téléchargement sans attente.</p>
+                    <p class="mt-2">Récupération des informations de la vidéo...</p>
+                </div>
+
+                <div id="video-info" class="d-none">
+                    <div class="card mb-4">
+                        <div class="row g-0">
+                            <div class="col-md-4">
+                                <img id="video-thumbnail" src="" class="img-fluid rounded-start" alt="Miniature de la vidéo">
+                            </div>
+                            <div class="col-md-8">
+                                <div class="card-body">
+                                    <h5 id="video-title" class="card-title"></h5>
+                                    <p id="video-channel" class="card-text text-muted"></p>
+                                    <p id="video-duration" class="card-text">
+                                        <small class="text-muted">
+                                            <i class="far fa-clock me-1"></i> <span id="duration"></span>
+                                        </small>
+                                    </p>
+                                    <div id="download-options" class="mt-3">
+                                        <!-- Les options de téléchargement seront ajoutées ici par JavaScript -->
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="alert alert-info mt-4">
+                    <h5><i class="fas fa-info-circle me-2"></i> Comment télécharger une vidéo ?</h5>
+                    <ol class="mb-0">
+                        <li>Copiez l'URL de la vidéo YouTube que vous souhaitez télécharger</li>
+                        <li>Collez le lien dans le champ ci-dessus</li>
+                        <li>Sélectionnez la qualité et le format souhaités</li>
+                        <li>Cliquez sur le bouton "Télécharger"</li>
+                    </ol>
                 </div>
             </div>
         </div>
-        <div class="col-md-4">
-            <div class="card h-100 p-3">
-                <div class="card-body">
-                    <div class="feature-icon-wrapper bg-success bg-opacity-10 text-success">
-                        <i class="fas fa-music fa-lg"></i>
+
+        <div class="row mt-5">
+            <div class="col-md-4 mb-4">
+                <div class="card h-100 border-0 shadow-sm">
+                    <div class="card-body text-center">
+                        <div class="bg-primary bg-opacity-10 text-primary rounded-circle d-inline-flex align-items-center justify-content-center mb-3" style="width: 60px; height: 60px;">
+                            <i class="fas fa-bolt fa-2x"></i>
+                        </div>
+                        <h5>Rapide et Facile</h5>
+                        <p class="text-muted">Téléchargez vos vidéos en quelques secondes avec seulement trois clics.</p>
                     </div>
-                    <h5 class="fw-bold">Qualité Premium</h5>
-                    <p class="text-muted small">Extraire l'audio en 320kbps ou la vidéo en 1080p sans aucune perte de qualité.</p>
                 </div>
             </div>
-        </div>
-        <div class="col-md-4">
-            <div class="card h-100 p-3">
-                <div class="card-body">
-                    <div class="feature-icon-wrapper bg-info bg-opacity-10 text-info">
-                        <i class="fas fa-shield-heart fa-lg"></i>
+            <div class="col-md-4 mb-4">
+                <div class="card h-100 border-0 shadow-sm">
+                    <div class="card-body text-center">
+                        <div class="bg-success bg-opacity-10 text-success rounded-circle d-inline-flex align-items-center justify-content-center mb-3" style="width: 60px; height: 60px;">
+                            <i class="fas fa-shield-alt fa-2x"></i>
+                        </div>
+                        <h5>Sécurisé</h5>
+                        <p class="text-muted">Aucune inscription requise. Vos données restent privées et sécurisées.</p>
                     </div>
-                    <h5 class="fw-bold">100% Gratuit</h5>
-                    <p class="text-muted small">Profitez de notre service sans publicité intrusive et totalement gratuitement.</p>
+                </div>
+            </div>
+            <div class="col-md-4 mb-4">
+                <div class="card h-100 border-0 shadow-sm">
+                    <div class="card-body text-center">
+                        <div class="bg-warning bg-opacity-10 text-warning rounded-circle d-inline-flex align-items-center justify-content-center mb-3" style="width: 60px; height: 60px;">
+                            <i class="fas fa-mobile-alt fa-2x"></i>
+                        </div>
+                        <h5>Compatible</h5>
+                        <p class="text-muted">Fonctionne sur tous les appareils : ordinateur, tablette et mobile.</p>
+                    </div>
                 </div>
             </div>
         </div>
@@ -96,60 +114,67 @@
 
 {% block extra_js %}
 <script>
+    // Script pour gérer l'affichage des informations de la vidéo
     document.getElementById('download-form').addEventListener('submit', function(e) {
         e.preventDefault();
         const form = this;
         const loading = document.getElementById('loading');
         const videoInfo = document.getElementById('video-info');
-        const downloadBtn = document.getElementById('download-btn');
         
+        // Afficher le chargement
         loading.classList.remove('d-none');
         videoInfo.classList.add('d-none');
-        downloadBtn.disabled = true;
         
+        // Récupérer les données du formulaire
         const formData = new FormData(form);
         
+        // Envoyer la requête AJAX
         fetch('{% url "get_video_info" %}', {
             method: 'POST',
             body: formData,
             headers: {
                 'X-Requested-With': 'XMLHttpRequest',
-                'X-CSRFToken': '{{ csrf_token }}'
+                'X-CSRFToken': formData.get('csrfmiddlewaretoken')
             }
         })
         .then(response => response.json())
         .then(data => {
+            // Cacher le chargement
             loading.classList.add('d-none');
-            downloadBtn.disabled = false;
             
             if (data.success) {
+                // Mettre à jour les informations de la vidéo
                 document.getElementById('video-thumbnail').src = data.thumbnail_url;
                 document.getElementById('video-title').textContent = data.title;
-                document.getElementById('video-channel').innerHTML = `<i class="fas fa-user-circle me-1"></i> ${data.channel}`;
+                document.getElementById('video-channel').innerHTML = `<i class="fas fa-user me-1"></i> ${data.channel}`;
                 document.getElementById('duration').textContent = data.duration;
                 
+                // Mettre à jour les options de téléchargement
                 const downloadOptions = document.getElementById('download-options');
                 downloadOptions.innerHTML = '';
                 
                 data.streams.forEach(stream => {
                     const button = document.createElement('a');
                     button.href = stream.url;
-                    button.className = 'btn ' + (stream.resolution.includes('Audio') ? 'btn-outline-success' : 'btn-outline-primary');
-                    button.innerHTML = `<i class="fas fa-download me-1"></i> ${stream.resolution} <span class="ms-1 opacity-75 small">${stream.file_size}</span>`;
+                    button.className = 'btn btn-outline-primary me-2 mb-2';
+                    button.innerHTML = `<i class="fas fa-download me-1"></i> ${stream.resolution} (${stream.file_size})`;
                     downloadOptions.appendChild(button);
                 });
                 
+                // Afficher les informations de la vidéo
                 videoInfo.classList.remove('d-none');
-                videoInfo.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+                // Faire défiler jusqu'aux options de téléchargement
+                videoInfo.scrollIntoView({ behavior: 'smooth' });
             } else {
-                alert(data.error || 'Erreur lors de la récupération des infos.');
+                // Afficher l'erreur
+                alert(data.error || 'Une erreur est survenue lors de la récupération des informations de la vidéo.');
             }
         })
         .catch(error => {
             console.error('Erreur:', error);
             loading.classList.add('d-none');
-            downloadBtn.disabled = false;
-            alert('Une erreur est survenue.');
+            alert('Une erreur est survenue lors de la communication avec le serveur.');
         });
     });
 </script>

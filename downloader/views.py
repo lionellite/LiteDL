@@ -24,13 +24,14 @@ from pytube import YouTube
 from pytube.exceptions import PytubeError, RegexMatchError
 from pytube.innertube import _default_clients
 
-# Configuration des clients YouTube pour éviter les blocages
-_default_clients["ANDROID"]["context"]["client"]["clientVersion"] = "19.08.35"
-_default_clients["IOS"]["context"]["client"]["clientVersion"] = "19.08.35"
-_default_clients["ANDROID_EMBED"]["context"]["client"]["clientVersion"] = "19.08.35"
-_default_clients["IOS_EMBED"]["context"]["client"]["clientVersion"] = "19.08.35"
-_default_clients["IOS_MUSIC"]["context"]["client"]["clientVersion"] = "6.41"
+# Configuration des clients YouTube pour éviter les blocages (Fix for HTTP 400 Bad Request)
+_default_clients["ANDROID"]["context"]["client"]["clientVersion"] = "19.30.36"
+_default_clients["IOS"]["context"]["client"]["clientVersion"] = "19.30.36"
+_default_clients["ANDROID_EMBED"]["context"]["client"]["clientVersion"] = "19.30.36"
+_default_clients["IOS_EMBED"]["context"]["client"]["clientVersion"] = "19.30.36"
+_default_clients["IOS_MUSIC"]["context"]["client"]["clientVersion"] = "7.03.3"
 _default_clients["ANDROID_MUSIC"] = _default_clients["ANDROID_CREATOR"]
+_default_clients["WEB"]["context"]["client"]["clientVersion"] = "2.20240812.00.00"
 
 # Configuration du logger
 logger = logging.getLogger(__name__)
@@ -66,13 +67,17 @@ def get_video_info(request):
         if not video_id:
             return JsonResponse({'success': False, 'error': 'URL YouTube non valide.'})
 
-        # Récupérer les informations de la vidéo
-        yt = YouTube(f'https://youtube.com/watch?v={video_id}')
+        # Récupérer les informations de la vidéo avec plus de robustesse
+        yt = YouTube(
+            f'https://youtube.com/watch?v={video_id}',
+            use_oauth=False,
+            allow_oauth_cache=True
+        )
 
         # Filtrer les streams
         streams = []
 
-        # Vidéos progressives (vidéo + audio combinés, généralement jusqu'à 720p)
+        # Vidéos progressives (vidéo + audio combinés)
         video_streams = yt.streams.filter(progressive=True, file_extension='mp4').order_by('resolution').desc()
         for s in video_streams:
             streams.append({
@@ -85,7 +90,7 @@ def get_video_info(request):
         # Audio uniquement
         audio_streams = yt.streams.filter(only_audio=True, file_extension='mp4').order_by('abr').desc()
         if audio_streams:
-            s = audio_streams[0] # Prendre la meilleure qualité audio
+            s = audio_streams[0]
             streams.append({
                 'itag': s.itag,
                 'resolution': f'Audio ({s.abr})',
@@ -115,7 +120,11 @@ def get_video_info(request):
 
     except Exception as e:
         logger.error(f"Erreur get_video_info: {str(e)}")
-        return JsonResponse({'success': False, 'error': str(e)})
+        # Message d'erreur plus convivial pour les problèmes de connexion/pytube
+        error_msg = str(e)
+        if "400" in error_msg:
+            error_msg = "Erreur de connexion à YouTube (400). Pytube pourrait avoir besoin d'une mise à jour."
+        return JsonResponse({'success': False, 'error': error_msg})
 
 def download_file(request):
     """Gère le téléchargement effectif du fichier."""
