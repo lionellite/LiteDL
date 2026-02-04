@@ -10,7 +10,7 @@
             <div class="card-body p-5">
                 <h1 class="text-center mb-4">Téléchargez des vidéos YouTube</h1>
                 <p class="text-center text-muted mb-4">Collez le lien de la vidéo YouTube que vous souhaitez télécharger</p>
-                
+
                 <form method="post" class="mb-4" id="download-form">
                     {% csrf_token %}
                     <div class="input-group mb-3">
@@ -19,7 +19,7 @@
                             <i class="fas fa-download me-2"></i> Télécharger
                         </button>
                     </div>
-                    
+
                     <div class="row mb-3">
                         <div class="col-md-6">
                             {{ form.quality|as_crispy_field }}
@@ -29,14 +29,14 @@
                         </div>
                     </div>
                 </form>
-                
+
                 <div id="loading" class="text-center d-none">
                     <div class="spinner-border text-primary" role="status">
                         <span class="visually-hidden">Chargement...</span>
                     </div>
                     <p class="mt-2">Récupération des informations de la vidéo...</p>
                 </div>
-                
+
                 <div id="video-info" class="d-none">
                     <div class="card mb-4">
                         <div class="row g-0">
@@ -60,7 +60,7 @@
                         </div>
                     </div>
                 </div>
-                
+
                 <div class="alert alert-info mt-4">
                     <h5><i class="fas fa-info-circle me-2"></i> Comment télécharger une vidéo ?</h5>
                     <ol class="mb-0">
@@ -72,7 +72,7 @@
                 </div>
             </div>
         </div>
-        
+
         <div class="row mt-5">
             <div class="col-md-4 mb-4">
                 <div class="card h-100 border-0 shadow-sm">
@@ -163,7 +163,7 @@
                 
                 // Afficher les informations de la vidéo
                 videoInfo.classList.remove('d-none');
-                
+
                 // Faire défiler jusqu'aux options de téléchargement
                 videoInfo.scrollIntoView({ behavior: 'smooth' });
             } else {
