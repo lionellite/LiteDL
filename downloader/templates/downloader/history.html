@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+
+{% block title %}Historique - LiteDL{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h1 class="h2">Historique des téléchargements</h1>
+        <p class="text-muted mb-0">Vos téléchargements récents sont associés à votre compte.</p>
+    </div>
+    <a class="btn btn-primary" href="{% url 'home' %}">Nouveau téléchargement</a>
+</div>
+
+<div class="card shadow-sm">
+    <div class="list-group list-group-flush">
+        {% for download in downloads %}
+            <div class="list-group-item d-flex justify-content-between align-items-center gap-3" id="download-{{ download.pk }}">
+                <div>
+                    <a class="fw-semibold text-decoration-none" href="{{ download.get_absolute_url }}">{{ download.title }}</a>
+                    <div class="small text-muted">{{ download.get_download_type_display }} · {{ download.quality|default:"Qualité automatique" }} · {{ download.get_file_size_mb }} Mo</div>
+                    <div class="small text-muted">{{ download.created_at|date:"d/m/Y à H:i" }}</div>
+                </div>
+                <div class="d-flex gap-2">
+                    <a class="btn btn-sm btn-outline-primary" href="{% url 'serve-download' download.pk %}">Télécharger</a>
+                    <form method="post" action="{% url 'delete_download' download.pk %}" class="delete-download-form">
+                        {% csrf_token %}
+                        <button class="btn btn-sm btn-outline-danger" type="submit">Supprimer</button>
+                    </form>
+                </div>
+            </div>
+        {% empty %}
+            <div class="list-group-item text-muted">Aucun téléchargement enregistré.</div>
+        {% endfor %}
+    </div>
+</div>
+
+{% if is_paginated %}
+<nav class="mt-4" aria-label="Pagination">
+    <ul class="pagination">
+        {% if page_obj.has_previous %}<li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}">Précédent</a></li>{% endif %}
+        <li class="page-item active"><span class="page-link">{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span></li>
+        {% if page_obj.has_next %}<li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}">Suivant</a></li>{% endif %}
+    </ul>
+</nav>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.querySelectorAll('.delete-download-form').forEach((form) => {
+    form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        if (!window.confirm('Supprimer ce téléchargement et le fichier local associé ?')) return;
+        const response = await fetch(form.action, {
+            method: 'POST',
+            body: new FormData(form),
+            headers: {'X-Requested-With': 'XMLHttpRequest'}
+        });
+        if (response.ok) {
+            document.getElementById(form.closest('.list-group-item').id).remove();
+        } else {
+            window.alert('La suppression a échoué.');
+        }
+    });
+});
+</script>
+{% endblock %}

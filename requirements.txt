@@ -1,24 +1,18 @@
-# Paquets principaux
-Django>=5.0.0,<6.0.0
-python-dotenv>=0.19.0  # Pour gérer les variables d'environnement
-whitenoise>=6.0.0  # Pour servir les fichiers statiques
-dj-database-url>=2.0.0  # Pour la configuration de la base de données
-pytube>=15.0.0  # Pour le téléchargement de vidéos YouTube
+# Runtime
+Django>=5.0,<6.0
+dj-database-url>=2.0
+python-dotenv>=1.0
+whitenoise>=6.0
+yt-dlp>=2025.1.15
+django-crispy-forms>=2.0
+crispy-bootstrap5>=2023.1
+gunicorn>=20.0
 
-# Paquets optionnels (décommenter si nécessaire)
-# psycopg2-binary>=2.9.0  # Pour PostgreSQL
-# gunicorn>=20.0.0  # Pour le déploiement en production
-# django-crispy-forms>=2.0  # Pour les formulaires stylisés
-# django-crispy-bootstrap5>=2023.1  # Thème Bootstrap 5 pour crispy-forms
-
-# Outils de développement
-pylint-django>=2.5.0  # Pour l'analyse de code
-black>=23.0.0  # Pour le formatage de code
-isort>=5.0.0  # Pour l'organisation des imports
-python-decouple>=3.8  # Alternative à python-dotenv
-
-# Tests
-pytest>=7.0.0
-pytest-django>=4.5.0
-factory-boy>=3.2.0
-coverage>=6.0.0
+# Development and tests
+black>=23.0
+isort>=5.0
+pylint-django>=2.5
+pytest>=7.0
+pytest-django>=4.5
+coverage>=6.0
+factory-boy>=3.2
