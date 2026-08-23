@@ -20,10 +20,13 @@
                     <div class="small text-muted">{{ download.get_download_type_display }} · {{ download.quality|default:"Qualité automatique" }} · {{ download.get_file_size_mb }} Mo</div>
                     <div class="small text-muted">{{ download.created_at|date:"d/m/Y à H:i" }}</div>
                 </div>
-                <form method="post" action="{% url 'delete_download' download.pk %}" class="delete-download-form">
-                    {% csrf_token %}
-                    <button class="btn btn-sm btn-outline-danger" type="submit">Supprimer</button>
-                </form>
+                <div class="d-flex gap-2">
+                    <a class="btn btn-sm btn-outline-primary" href="{% url 'serve-download' download.pk %}">Télécharger</a>
+                    <form method="post" action="{% url 'delete_download' download.pk %}" class="delete-download-form">
+                        {% csrf_token %}
+                        <button class="btn btn-sm btn-outline-danger" type="submit">Supprimer</button>
+                    </form>
+                </div>
             </div>
         {% empty %}
             <div class="list-group-item text-muted">Aucun téléchargement enregistré.</div>

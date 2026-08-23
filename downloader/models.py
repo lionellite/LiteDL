@@ -93,6 +93,58 @@ class Download(models.Model):
         return round(self.file_size / (1024 * 1024), 2) if self.file_size else 0
 
 
+class DownloadJob(models.Model):
+    """Tâche de téléchargement traitée par le worker de base de données."""
+
+    PENDING = "pending"
+    RUNNING = "running"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+    STATUS_CHOICES = [
+        (PENDING, "En attente"),
+        (RUNNING, "En cours"),
+        (SUCCEEDED, "Terminée"),
+        (FAILED, "Échouée"),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="download_jobs"
+    )
+    download = models.OneToOneField(
+        Download,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="job",
+    )
+    url = models.URLField(max_length=2048)
+    format_id = models.CharField(max_length=40, blank=True)
+    download_type = models.CharField(max_length=10, choices=Download.DOWNLOAD_TYPES)
+    title = models.CharField(max_length=255, blank=True)
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default=PENDING)
+    file_path = models.CharField(max_length=512, blank=True)
+    error_message = models.CharField(max_length=500, blank=True)
+    quota_reserved = models.BooleanField(default=False)
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    user_agent = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    started_at = models.DateTimeField(null=True, blank=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["created_at"]
+        indexes = [
+            models.Index(
+                fields=["status", "created_at"], name="job_status_created_idx"
+            ),
+            models.Index(fields=["user", "-created_at"], name="job_user_created_idx"),
+        ]
+
+    def __str__(self):
+        return f"{self.title or self.url} ({self.get_status_display()})"
+
+
 class DownloadLimit(models.Model):
     """Compteurs de téléchargement par utilisateur et par période."""
 
@@ -159,6 +211,25 @@ class DownloadLimit(models.Model):
             ]
         )
         return True
+
+    def release_download(self):
+        """Libère une réservation après un échec avant la création du fichier final."""
+        with transaction.atomic():
+            locked = type(self).objects.select_for_update().get(pk=self.pk)
+            locked.reset_counters_if_needed(save=False)
+            if locked.current_daily_count == 0 or locked.current_monthly_count == 0:
+                return False
+            locked.current_daily_count -= 1
+            locked.current_monthly_count -= 1
+            locked.save(
+                update_fields=[
+                    "current_daily_count",
+                    "current_monthly_count",
+                    "last_reset_date",
+                ]
+            )
+            self.refresh_from_db()
+            return True
 
     def record_download(self):
         """Compatibilité avec l’ancienne API ; les nouveaux appels utilisent reserve_download."""

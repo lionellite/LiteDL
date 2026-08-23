@@ -44,6 +44,13 @@ CSRF_TRUSTED_ORIGINS = [
 
 SECURE_CONTENT_TYPE_NOSNIFF = True
 X_FRAME_OPTIONS = "DENY"
+ASYNC_DOWNLOADS = os.getenv("ASYNC_DOWNLOADS", "False").strip().lower() in {
+    "1",
+    "true",
+    "yes",
+    "on",
+}
+DOWNLOAD_WORKER_POLL_INTERVAL = int(os.getenv("DOWNLOAD_WORKER_POLL_INTERVAL", "5"))
 SECURE_REFERRER_POLICY = "same-origin"
 SESSION_COOKIE_HTTPONLY = True
 CSRF_COOKIE_HTTPONLY = False

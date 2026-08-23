@@ -7,7 +7,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
-from django.http import FileResponse, JsonResponse
+from django.http import FileResponse, Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.decorators import method_decorator
 from django.utils.text import slugify
@@ -15,7 +15,7 @@ from django.views.decorators.http import require_http_methods
 from django.views.generic import DetailView, ListView, View
 from yt_dlp import DownloadError, YoutubeDL
 
-from downloader.models import Download, DownloadLimit, SearchHistory
+from downloader.models import Download, DownloadJob, DownloadLimit, SearchHistory
 
 logger = logging.getLogger(__name__)
 
@@ -106,22 +106,47 @@ class HomeView(View):
                 raise ValueError(
                     "Le format demandé n'est pas disponible pour ce type de téléchargement."
                 )
-            if request.user.is_authenticated and not self._check_download_limits(
-                request.user
-            ):
+            if settings.ASYNC_DOWNLOADS and not request.user.is_authenticated:
                 messages.error(
-                    request, "Vous avez atteint votre limite de téléchargement."
+                    request,
+                    "Le téléchargement en arrière-plan nécessite une connexion.",
                 )
-                return redirect("home")
-            file_path = self._download_with_ytdlp(
-                url, info, download_type, format_id or None
-            )
-            file_size = file_path.stat().st_size
-            if file_size > MAX_FILE_SIZE:
-                file_path.unlink(missing_ok=True)
-                raise ValueError(
-                    "La taille du fichier dépasse la limite autorisée (100 Mo)."
+                return redirect("login")
+            reservation = False
+            if request.user.is_authenticated:
+                reservation = self._check_download_limits(request.user)
+                if not reservation:
+                    messages.error(
+                        request, "Vous avez atteint votre limite de téléchargement."
+                    )
+                    return redirect("home")
+            try:
+                if settings.ASYNC_DOWNLOADS:
+                    job = DownloadJob.objects.create(
+                        user=request.user,
+                        url=url,
+                        format_id=format_id,
+                        download_type=download_type,
+                        title=info.get("title", "")[:255],
+                        quota_reserved=bool(reservation),
+                        ip_address=request.META.get("REMOTE_ADDR"),
+                        user_agent=request.META.get("HTTP_USER_AGENT", "")[:1000],
+                    )
+                    return redirect("download-job-status", pk=job.pk)
+
+                file_path = self._download_with_ytdlp(
+                    url, info, download_type, format_id or None
                 )
+                file_size = file_path.stat().st_size
+                if file_size > MAX_FILE_SIZE:
+                    file_path.unlink(missing_ok=True)
+                    raise ValueError(
+                        "La taille du fichier dépasse la limite autorisée (100 Mo)."
+                    )
+            except Exception:
+                if reservation:
+                    self._release_download_limit(request.user)
+                raise
 
             if request.user.is_authenticated:
                 self._record_download(
@@ -338,6 +363,44 @@ class HomeView(View):
                 user=user
             )
             return limit.reserve_download()
+
+    @staticmethod
+    def _release_download_limit(user):
+        try:
+            limit = DownloadLimit.objects.get(user=user)
+        except DownloadLimit.DoesNotExist:
+            return False
+        return limit.release_download()
+
+
+@method_decorator(login_required, name="dispatch")
+class DownloadJobStatusView(DetailView):
+    model = DownloadJob
+    template_name = "downloader/job_status.html"
+    context_object_name = "job"
+
+    def get_queryset(self):
+        return DownloadJob.objects.filter(user=self.request.user)
+
+
+@login_required
+def serve_download(request, pk):
+    download = get_object_or_404(Download, pk=pk, user=request.user)
+    media_root = Path(settings.MEDIA_ROOT).resolve()
+    file_path = (media_root / download.file_path).resolve()
+    if media_root == file_path or media_root not in file_path.parents:
+        logger.warning(
+            "Chemin de fichier refusé pour le téléchargement %s", download.pk
+        )
+        raise Http404("Fichier invalide")
+    if not file_path.is_file():
+        raise Http404("Fichier indisponible")
+    return FileResponse(
+        file_path.open("rb"),
+        as_attachment=True,
+        filename=file_path.name,
+        content_type="application/octet-stream",
+    )
 
 
 class DownloadHistoryView(ListView):

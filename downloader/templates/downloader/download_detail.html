@@ -14,7 +14,8 @@
                     <dt class="col-sm-4">Taille</dt><dd class="col-sm-8">{{ download.get_file_size_mb }} Mo</dd>
                     <dt class="col-sm-4">Date</dt><dd class="col-sm-8">{{ download.created_at|date:"d/m/Y à H:i" }}</dd>
                 </dl>
-                <a class="btn btn-primary" href="{% url 'home' %}">Retour à l’accueil</a>
+                <a class="btn btn-primary" href="{% url 'serve-download' download.pk %}">Télécharger le fichier</a>
+                <a class="btn btn-outline-primary" href="{% url 'home' %}">Retour à l’accueil</a>
                 <a class="btn btn-outline-secondary" href="{% url 'download_history' %}">Historique</a>
             </div>
         </div>

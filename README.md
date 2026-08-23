@@ -39,6 +39,8 @@ CSRF_TRUSTED_ORIGINS=https://example.com
 DATABASE_URL=postgres://user:password@host:5432/litedl
 SITE_URL=https://example.com
 SECURE_SSL_REDIRECT=True
+ASYNC_DOWNLOADS=True
+DOWNLOAD_WORKER_POLL_INTERVAL=5
 ```
 
 En développement, l’absence de `SECRET_KEY` reste tolérée uniquement lorsque `DEBUG=True`, avec une clé locale explicitement non destinée à la production. Le fichier `.env`, la base SQLite locale, les logs, les médias et les environnements virtuels sont exclus de Git.
@@ -55,6 +57,16 @@ isort --check-only LiteDL downloader
 
 Les tests couvrent la validation des URL, la normalisation des métadonnées yt-dlp, les quotas et la protection contre la suppression d’un fichier situé hors de `MEDIA_ROOT`.
 
+## Téléchargements asynchrones
+
+Pour éviter de bloquer une requête HTTP pendant un téléchargement volumineux, activez `ASYNC_DOWNLOADS=True`. Le formulaire crée alors un job en base et redirige vers une page de suivi. Un processus séparé doit exécuter le worker :
+
+```bash
+python manage.py process_downloads
+```
+
+Pour une exécution périodique supervisée, utilisez `python manage.py process_downloads --once` avec cron, systemd ou un ordonnanceur équivalent. Le worker reprend les jobs restés en cours depuis plus d’une heure et libère la réservation de quota lorsqu’un job échoue. Ce mécanisme est volontairement sans broker externe; pour plusieurs instances applicatives, un stockage objet et une file dédiée sont recommandés.
+
 ## Déploiement
 
 Avant un déploiement, installez les dépendances dans un environnement de production, rendez disponibles `ffmpeg` et `ffprobe`, appliquez les migrations et collectez les fichiers statiques :
@@ -64,6 +76,8 @@ python manage.py migrate
 python manage.py collectstatic --noinput
 python manage.py check --deploy
 gunicorn LiteDL.wsgi:application
+# Dans un second processus lorsque ASYNC_DOWNLOADS=True :
+python manage.py process_downloads
 ```
 
 Utilisez PostgreSQL ou une base managée en production, un serveur HTTPS et un service de stockage adapté aux fichiers téléchargés. Les fichiers de `MEDIA_ROOT` sont des données non fiables : le serveur frontal ne doit jamais tenter d’exécuter leur contenu.
