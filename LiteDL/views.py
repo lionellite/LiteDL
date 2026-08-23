@@ -279,6 +279,9 @@ class HomeView(View):
             "outtmpl": output_template,
             "overwrites": False,
         }
+        ffmpeg_location = getattr(settings, "FFMPEG_LOCATION", "")
+        if ffmpeg_location:
+            options["ffmpeg_location"] = ffmpeg_location
         if download_type == Download.AUDIO:
             options.update(
                 {
