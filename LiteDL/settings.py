@@ -23,7 +23,14 @@ load_dotenv()
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-SECRET_KEY = os.getenv("SECRET_KEY")
+SECRET_KEY_FILE = os.getenv("SECRET_KEY_FILE", "").strip()
+if SECRET_KEY_FILE:
+    try:
+        SECRET_KEY = Path(SECRET_KEY_FILE).expanduser().read_text(encoding="utf-8").strip()
+    except OSError as exc:
+        raise ImproperlyConfigured("SECRET_KEY_FILE est illisible.") from exc
+else:
+    SECRET_KEY = os.getenv("SECRET_KEY")
 if not SECRET_KEY:
     if os.getenv("DEBUG", "False").strip().lower() in {"1", "true", "yes", "on"}:
         SECRET_KEY = "django-insecure-local-development-only"
