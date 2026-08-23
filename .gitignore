@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Environnements virtuels
+venv/
+.venv/
+env/
+
+# Variables et secrets locaux
+.env
+.env.*
+!.env.example
+
+# Django / données locales
+db.sqlite3
+staticfiles/
+media/
+logs/*.log
+
+# Éditeurs et système
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

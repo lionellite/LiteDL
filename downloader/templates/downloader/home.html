@@ -1,34 +1,95 @@
-<!DOCTYPE html>
-<html>
+{% extends "base.html" %}
+{% load humanize %}
 
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>YT Saver</title>
-</head>
+{% block title %}{{ title|default:"Télécharger une vidéo" }} - LiteDL{% endblock %}
 
-<body style="align-items: center;text-align: center;height: fit-content;border: 3px solid green;">
-    <h2>YT SAVER</h2>
-    <b>
-        <p style="color: coral;">Save your favorite youtube videos for free!!</p>
-    </b>
-    <form method="post" action="">
-        {% csrf_token %}
-        <!-- for fetching the video -->
-        <input type="text" name="given_url" value="{{url}}" placeholder="enter url..">
-        <button type="submit" name="fetch-vid" value="fetch-vid">Proceed</button>
+{% block content %}
+<section class="py-4">
+    <div class="row justify-content-center">
+        <div class="col-lg-9">
+            <div class="text-center mb-4">
+                <h1 class="display-6 fw-bold">Télécharger une vidéo</h1>
+                <p class="lead text-muted">Collez une URL YouTube et choisissez un format disponible.</p>
+            </div>
 
-        <br>
-        <h3>{{vidTitle}}</h3>
-        <img src="{{vidThumbnail}}" />
-        <br>
+            <form method="post" action="{% url 'home' %}" class="card card-body shadow-sm mb-4" novalidate>
+                {% csrf_token %}
+                <input type="hidden" name="action" value="fetch">
+                <label class="form-label fw-semibold" for="video-url">URL de la vidéo</label>
+                <div class="input-group">
+                    <input id="video-url" class="form-control" type="url" name="url"
+                           value="{{ source_url|default:'' }}" placeholder="https://www.youtube.com/watch?v=..."
+                           maxlength="2048" required>
+                    <button class="btn btn-primary" type="submit">Analyser</button>
+                </div>
+                <div class="form-text">Seules les vidéos YouTube individuelles sont acceptées.</div>
+            </form>
 
-        <!-- for downloading the video -->
-        {% for x in stream %}
-        {{x.resolution}} <button type="submit" name="download-vid" value="{{forloop.counter}}">Download</button>|
-        {% endfor %}
-        <br><br>
-    </form>
-</body>
+            {% if video %}
+                <article class="card shadow-sm mb-4">
+                    <div class="card-body">
+                        <div class="row g-4 align-items-start">
+                            {% if video.thumbnail %}
+                                <div class="col-md-4">
+                                    <img class="img-fluid rounded" src="{{ video.thumbnail }}" alt="Miniature de {{ video.title }}" referrerpolicy="no-referrer">
+                                </div>
+                            {% endif %}
+                            <div class="col-md-8">
+                                <h2 class="h4">{{ video.title }}</h2>
+                                {% if video.uploader %}<p class="text-muted mb-1">{{ video.uploader }}</p>{% endif %}
+                                <p class="text-muted">Durée : {{ duration_display }}</p>
+                                {% if description %}<p class="small">{{ description }}</p>{% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </article>
 
-</html>
+                <div class="row g-4">
+                    <div class="col-md-6">
+                        <div class="card h-100 shadow-sm">
+                            <div class="card-body">
+                                <h2 class="h5">Vidéo</h2>
+                                <p class="small text-muted">La qualité est limitée à 720p pour maîtriser la taille des fichiers.</p>
+                                {% for format in video.video_formats %}
+                                    <form method="post" action="{% url 'home' %}" class="d-flex justify-content-between align-items-center border-top py-2">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="action" value="download">
+                                        <input type="hidden" name="url" value="{{ source_url }}">
+                                        <input type="hidden" name="format_id" value="{{ format.format_id }}">
+                                        <input type="hidden" name="download_type" value="video">
+                                        <span>{{ format.resolution }}{% if format.fps %} · {{ format.fps }} ips{% endif %}{% if format.filesize %} · {{ format.filesize|filesizeformat }}{% endif %}</span>
+                                        <button class="btn btn-sm btn-outline-primary" type="submit">Télécharger</button>
+                                    </form>
+                                {% empty %}
+                                    <p class="text-muted mb-0">Aucun format vidéo compatible n’a été trouvé.</p>
+                                {% endfor %}
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="card h-100 shadow-sm">
+                            <div class="card-body">
+                                <h2 class="h5">Audio MP3</h2>
+                                <p class="small text-muted">La conversion MP3 nécessite FFmpeg sur le serveur.</p>
+                                {% for format in video.audio_formats %}
+                                    <form method="post" action="{% url 'home' %}" class="d-flex justify-content-between align-items-center border-top py-2">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="action" value="download">
+                                        <input type="hidden" name="url" value="{{ source_url }}">
+                                        <input type="hidden" name="format_id" value="{{ format.format_id }}">
+                                        <input type="hidden" name="download_type" value="audio">
+                                        <span>{% if format.abr %}{{ format.abr|floatformat:0 }} kb/s{% else %}Audio{% endif %}{% if format.filesize %} · {{ format.filesize|filesizeformat }}{% endif %}</span>
+                                        <button class="btn btn-sm btn-outline-primary" type="submit">Télécharger</button>
+                                    </form>
+                                {% empty %}
+                                    <p class="text-muted mb-0">Aucun format audio compatible n’a été trouvé.</p>
+                                {% endfor %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</section>
+{% endblock %}

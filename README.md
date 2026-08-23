@@ -1,134 +1,91 @@
-# LiteDL - Téléchargeur de vidéos YouTube
+# LiteDL — Téléchargeur de vidéos
 
-LiteDL est une application web Django permettant de télécharger facilement des vidéos et de la musique depuis YouTube en haute qualité.
+LiteDL est une application web Django qui récupère les métadonnées d’une vidéo YouTube avec **yt-dlp**, propose des formats compatibles, puis sert le fichier téléchargé depuis le serveur. Le projet est destiné à des contenus que l’utilisateur est autorisé à télécharger.
 
 ## Fonctionnalités
 
-- Téléchargement de vidéos YouTube dans différents formats et qualités
-- Extraction audio au format MP3
-- Interface utilisateur moderne et réactive
-- Historique des téléchargements
-- Limites de téléchargement par utilisateur
-- Compatible mobile
+LiteDL accepte les URL YouTube individuelles (`watch`, `youtu.be`, `shorts`, `embed` et `v`), rejette les autres domaines et les playlists, affiche les métadonnées disponibles, permet de choisir un format vidéo ou audio, conserve l’historique des utilisateurs authentifiés et applique des limites quotidiennes et mensuelles. Les fichiers enregistrés sont conservés sous `MEDIA_ROOT/downloads`, tandis que les chemins stockés en base restent relatifs à `MEDIA_ROOT`.
 
 ## Prérequis
 
-- Python 3.8 ou supérieur
-- pip (gestionnaire de paquets Python)
-- Un navigateur web moderne
+Le projet nécessite **Python 3.10 ou supérieur**, `pip`, un navigateur moderne et **FFmpeg/FFprobe** si la conversion audio MP3 ou la fusion d’un flux vidéo et audio est utilisée. yt-dlp recommande également un moteur JavaScript compatible pour la prise en charge complète de YouTube ; consultez sa documentation officielle selon l’environnement de déploiement.
 
-## Installation
+## Installation locale
 
-1. **Cloner le dépôt** :
-   ```bash
-   git clone https://github.com/votre-utilisateur/litedl.git
-   cd litedl
-   ```
-
-2. **Créer un environnement virtuel** (recommandé) :
-   ```bash
-   python -m venv venv
-   source venv/bin/activate  # Sur Linux/Mac
-   # OU
-   .\venv\Scripts\activate  # Sur Windows
-   ```
-
-3. **Installer les dépendances** :
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-4. **Configurer les variables d'environnement** :
-   Créez un fichier `.env` à la racine du projet avec les variables suivantes :
-   ```
-   SECRET_KEY=votre_clé_secrète_ici
-   DEBUG=True
-   ALLOWED_HOSTS=localhost,127.0.0.1
-   ```
-
-5. **Appliquer les migrations** :
-   ```bash
-   python manage.py migrate
-   ```
-
-6. **Créer un superutilisateur** (optionnel) :
-   ```bash
-   python manage.py createsuperuser
-   ```
-
-7. **Lancer le serveur de développement** :
-   ```bash
-   python manage.py runserver
-   ```
-
-8. **Accéder à l'application** :
-   Ouvrez votre navigateur et allez à l'adresse : http://127.0.0.1:8000/
-
-## Structure du projet
-
-```
-litedl/
-├── downloader/           # Application principale
-│   ├── migrations/       # Fichiers de migration de la base de données
-│   ├── static/           # Fichiers statiques (CSS, JS, images)
-│   ├── templates/        # Templates HTML
-│   ├── __init__.py
-│   ├── admin.py          # Configuration de l'interface d'administration
-│   ├── apps.py           # Configuration de l'application
-│   ├── models.py         # Modèles de données
-│   ├── tests.py          # Tests unitaires
-│   └── views.py          # Vues de l'application
-├── litedl/               # Configuration du projet
-│   ├── __init__.py
-│   ├── asgi.py
-│   ├── settings.py       # Paramètres du projet
-│   ├── urls.py           # URLs du projet
-│   └── wsgi.py
-├── media/                # Fichiers téléchargés par les utilisateurs
-├── static/               # Fichiers statiques du projet
-├── templates/            # Templates de base du projet
-├── .env                  # Variables d'environnement
-├── .gitignore
-├── manage.py             # Script de gestion Django
-├── README.md
-└── requirements.txt      # Dépendances du projet
+```bash
+git clone https://github.com/lionellite/LiteDL.git
+cd LiteDL
+python -m venv .venv
+source .venv/bin/activate       # Linux/macOS
+# .venv\Scripts\activate      # Windows
+python -m pip install --upgrade pip
+pip install -r requirements.txt
+cp .env.example .env
+python manage.py migrate
+python manage.py runserver
 ```
 
-## Déploiement en production
+Ouvrez ensuite <http://127.0.0.1:8000/>. Pour activer les comptes, utilisez le formulaire d’inscription fourni ou créez un compte d’administration avec `python manage.py createsuperuser`.
 
-Pour déployer LiteDL en production, suivez ces étapes :
+## Configuration
 
-1. Modifiez les paramètres de production dans `litedl/settings.py` :
-   - Définissez `DEBUG = False`
-   - Configurez une base de données PostgreSQL
-   - Configurez un serveur de fichiers statiques (comme WhiteNoise ou Nginx)
-   - Configurez un domaine personnalisé
+Les valeurs sensibles et dépendantes de l’environnement ne doivent pas être écrites dans le code. Copiez `.env.example`, générez une clé secrète aléatoire en production et définissez au minimum `SECRET_KEY`, `DEBUG=False`, `ALLOWED_HOSTS` et, si nécessaire, `DATABASE_URL` et `CSRF_TRUSTED_ORIGINS`.
 
-2. Installez les dépendances de production :
-   ```bash
-   pip install gunicorn psycopg2-binary
-   ```
+```dotenv
+SECRET_KEY=une-valeur-longue-et-aleatoire
+DEBUG=False
+ALLOWED_HOSTS=example.com,www.example.com
+CSRF_TRUSTED_ORIGINS=https://example.com
+DATABASE_URL=postgres://user:password@host:5432/litedl
+SITE_URL=https://example.com
+SECURE_SSL_REDIRECT=True
+```
 
-3. Collectez les fichiers statiques :
-   ```bash
-   python manage.py collectstatic
-   ```
+En développement, l’absence de `SECRET_KEY` reste tolérée uniquement lorsque `DEBUG=True`, avec une clé locale explicitement non destinée à la production. Le fichier `.env`, la base SQLite locale, les logs, les médias et les environnements virtuels sont exclus de Git.
 
-4. Démarrez le serveur avec Gunicorn :
-   ```bash
-   gunicorn litedl.wsgi:application
-   ```
+## Tests et contrôles
 
-## Licence
+```bash
+python manage.py check
+python manage.py makemigrations --check --dry-run
+python manage.py test
+black --check LiteDL downloader
+isort --check-only LiteDL downloader
+```
 
-Ce projet est sous licence MIT. Voir le fichier `LICENSE` pour plus de détails.
+Les tests couvrent la validation des URL, la normalisation des métadonnées yt-dlp, les quotas et la protection contre la suppression d’un fichier situé hors de `MEDIA_ROOT`.
 
-## Auteur
+## Déploiement
 
-- **Votre Nom** - [@votre-pseudo](https://github.com/votre-pseudo)
+Avant un déploiement, installez les dépendances dans un environnement de production, rendez disponibles `ffmpeg` et `ffprobe`, appliquez les migrations et collectez les fichiers statiques :
 
-## Remerciements
+```bash
+python manage.py migrate
+python manage.py collectstatic --noinput
+python manage.py check --deploy
+gunicorn LiteDL.wsgi:application
+```
 
-- [Django](https://www.djangoproject.com/)
-- [Pytube](https://pytube.io/)
-- [Bootstrap](https://getbootstrap.com/)
+Utilisez PostgreSQL ou une base managée en production, un serveur HTTPS et un service de stockage adapté aux fichiers téléchargés. Les fichiers de `MEDIA_ROOT` sont des données non fiables : le serveur frontal ne doit jamais tenter d’exécuter leur contenu.
+
+## Structure principale
+
+```text
+LiteDL/
+├── LiteDL/                         # Configuration Django et vues principales
+├── downloader/                     # Modèles, routes, migrations et templates
+│   ├── migrations/
+│   ├── templates/downloader/
+│   ├── models.py
+│   ├── tests.py
+│   └── urls.py
+├── static/                         # CSS et JavaScript
+├── templates/                      # Gabarit commun et pages statiques
+├── .env.example                    # Configuration non sensible de référence
+├── manage.py
+└── requirements.txt
+```
+
+## Licence et responsabilité
+
+Vérifiez la licence et les conditions d’utilisation applicables à chaque contenu avant tout téléchargement. Le projet ne doit pas être utilisé pour contourner des restrictions d’accès ou redistribuer du contenu protégé sans autorisation. La licence du dépôt doit être ajoutée ou confirmée explicitement avant une distribution publique.

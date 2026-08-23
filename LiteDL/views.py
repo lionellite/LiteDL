@@ -1,301 +1,403 @@
-import os
-import re
 import logging
+import re
 from pathlib import Path
-from urllib.parse import urlparse, parse_qs
+from urllib.parse import parse_qs, urlparse
 
-from django.views.generic import View, ListView, DetailView
-from django.shortcuts import render, redirect, get_object_or_404
-from django.http import JsonResponse, HttpResponse, Http404, FileResponse
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db import transaction
+from django.http import FileResponse, JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.decorators import method_decorator
+from django.utils.text import slugify
 from django.views.decorators.http import require_http_methods
-from django.conf import settings
-from django.utils import timezone
-from django.db.models import Q
-from downloader.models import Download, SearchHistory, DownloadLimit
+from django.views.generic import DetailView, ListView, View
+from yt_dlp import DownloadError, YoutubeDL
 
-import pytube
-from pytube import YouTube
-from pytube.exceptions import PytubeError, RegexMatchError
-from pytube.innertube import _default_clients
+from downloader.models import Download, DownloadLimit, SearchHistory
 
-# Configuration des clients YouTube pour éviter les blocages
-_default_clients["ANDROID"]["context"]["client"]["clientVersion"] = "19.08.35"
-_default_clients["IOS"]["context"]["client"]["clientVersion"] = "19.08.35"
-_default_clients["ANDROID_EMBED"]["context"]["client"]["clientVersion"] = "19.08.35"
-_default_clients["IOS_EMBED"]["context"]["client"]["clientVersion"] = "19.08.35"
-_default_clients["IOS_MUSIC"]["context"]["client"]["clientVersion"] = "6.41"
-_default_clients["ANDROID_MUSIC"] = _default_clients["ANDROID_CREATOR"]
-
-# Configuration du logger
 logger = logging.getLogger(__name__)
 
-# Taille maximale des fichiers (100 Mo)
 MAX_FILE_SIZE = 100 * 1024 * 1024
+VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
+YOUTUBE_HOSTS = {"youtube.com", "m.youtube.com", "youtu.be"}
+DOWNLOAD_TYPES = {Download.VIDEO, Download.AUDIO}
+
+
+class InvalidYouTubeURL(ValueError):
+    """Raised when a URL is not a supported single YouTube video URL."""
+
 
 class HomeView(View):
-    """Vue principale pour la page d'accueil et le téléchargement de vidéos."""
-    template_name = 'downloader/home.html'
-    
+    """Affiche les informations d'une vidéo et sert son téléchargement."""
+
+    template_name = "downloader/home.html"
+
     def get(self, request, *args, **kwargs):
-        """Affiche la page d'accueil avec le formulaire de téléchargement."""
-        context = {
-            'title': 'Télécharger des vidéos YouTube',
-            'description': 'Téléchargez facilement des vidéos et des musiques depuis YouTube en haute qualité.'
-        }
-        return render(request, self.template_name, context)
-    
+        return render(
+            request,
+            self.template_name,
+            {
+                "title": "Télécharger une vidéo",
+                "description": "Téléchargez une vidéo YouTube dont vous avez les droits ou l'autorisation.",
+            },
+        )
+
     def post(self, request, *args, **kwargs):
-        """Traite le formulaire de téléchargement."""
-        action = request.POST.get('action')
-        
-        if action == 'fetch':
+        action = request.POST.get("action")
+        if action == "fetch":
             return self._handle_fetch(request)
-        elif action == 'download':
+        if action == "download":
             return self._handle_download(request)
-        
-        messages.error(request, 'Action non valide.')
-        return redirect('home')
-    
+
+        messages.error(request, "Action non valide.")
+        return redirect("home")
+
     def _handle_fetch(self, request):
-        """Récupère les informations de la vidéo à partir de l'URL."""
-        url = request.POST.get('url', '').strip()
-        
-        if not url:
-            messages.error(request, 'Veuillez entrer une URL valide.')
-            return redirect('home')
-        
+        url = request.POST.get("url", "").strip()
         try:
-            # Valider l'URL YouTube
             video_id = self._extract_video_id(url)
-            if not video_id:
-                raise ValueError("URL YouTube non valide")
-                
-            # Récupérer les informations de la vidéo
-            yt = YouTube(f'https://youtube.com/watch?v={video_id}')
-            
-            # Filtrer les streams disponibles
-            video_streams = yt.streams.filter(
-                progressive=True,
-                file_extension='mp4'
-            ).order_by('resolution').desc()
-            
-            audio_streams = yt.streams.filter(
-                only_audio=True,
-                file_extension='mp4'
-            ).order_by('abr').desc()
-            
-            # Préparer le contexte
+            info = self._extract_video_info(url)
             context = {
-                'video': yt,
-                'video_id': video_id,
-                'video_streams': video_streams,
-                'audio_streams': audio_streams,
-                'title': f'Télécharger : {yt.title}',
-                'description': yt.description[:160] if yt.description else ''
+                "title": f"Télécharger : {info['title']}",
+                "description": (info.get("description") or "")[:160],
+                "video": info,
+                "video_id": video_id,
+                "source_url": url,
+                "duration_display": self._format_duration(info.get("duration")),
             }
-            
-            # Enregistrer la recherche dans l'historique si l'utilisateur est connecté
             if request.user.is_authenticated:
-                self._record_search(request.user, yt, video_id)
-            
+                self._record_search(request.user, info, video_id)
             return render(request, self.template_name, context)
-            
-        except Exception as e:
-            logger.error(f"Erreur lors de la récupération de la vidéo: {str(e)}")
-            messages.error(request, f"Impossible de récupérer la vidéo: {str(e)}")
-            return redirect('home')
-    
+        except InvalidYouTubeURL as exc:
+            messages.error(request, str(exc))
+        except DownloadError:
+            logger.exception("Erreur yt-dlp pendant la récupération des métadonnées")
+            messages.error(
+                request, "La vidéo n'est pas disponible ou YouTube a refusé la requête."
+            )
+        except Exception:
+            logger.exception(
+                "Erreur inattendue pendant la récupération des métadonnées"
+            )
+            messages.error(
+                request, "Impossible de récupérer les informations de cette vidéo."
+            )
+        return redirect("home")
+
     def _handle_download(self, request):
-        """Gère le téléchargement de la vidéo."""
-        video_id = request.POST.get('video_id')
-        stream_id = request.POST.get('stream_id')
-        
-        if not video_id or not stream_id:
-            messages.error(request, 'Paramètres de téléchargement manquants.')
-            return redirect('home')
-        
+        url = request.POST.get("url", "").strip()
+        download_type = request.POST.get("download_type", Download.VIDEO)
+        if download_type not in DOWNLOAD_TYPES:
+            messages.error(request, "Type de téléchargement non valide.")
+            return redirect("home")
+
         try:
-            # Vérifier les limites de téléchargement si l'utilisateur est connecté
-            if request.user.is_authenticated:
-                if not self._check_download_limits(request.user):
-                    messages.error(request, 'Vous avez atteint votre limite de téléchargement pour aujourd\'hui.')
-                    return redirect('home')
-            
-            # Récupérer le stream spécifique
-            yt = YouTube(f'https://youtube.com/watch?v={video_id}')
-            stream = yt.streams.get_by_itag(stream_id)
-            
-            if not stream:
-                raise ValueError("Format de téléchargement non disponible")
-            
-            # Vérifier la taille du fichier
-            file_size = stream.filesize
+            self._extract_video_id(url)
+            info = self._extract_video_info(url)
+            format_id = request.POST.get("format_id", "").strip()
+            allowed_formats = info.get(
+                "audio_formats" if download_type == Download.AUDIO else "video_formats",
+                [],
+            )
+            available_format_ids = {str(item["format_id"]) for item in allowed_formats}
+            if format_id and format_id not in available_format_ids:
+                raise ValueError(
+                    "Le format demandé n'est pas disponible pour ce type de téléchargement."
+                )
+            if request.user.is_authenticated and not self._check_download_limits(
+                request.user
+            ):
+                messages.error(
+                    request, "Vous avez atteint votre limite de téléchargement."
+                )
+                return redirect("home")
+            file_path = self._download_with_ytdlp(
+                url, info, download_type, format_id or None
+            )
+            file_size = file_path.stat().st_size
             if file_size > MAX_FILE_SIZE:
-                raise ValueError("La taille du fichier dépasse la limite autorisée (100 Mo)")
-            
-            # Créer le dossier de téléchargement s'il n'existe pas
-            download_dir = os.path.join(settings.MEDIA_ROOT, 'downloads')
-            os.makedirs(download_dir, exist_ok=True)
-            
-            # Télécharger le fichier
-            filename = f"{slugify(yt.title)}_{stream.resolution if hasattr(stream, 'resolution') else 'audio'}.{stream.subtype}"
-            file_path = os.path.join(download_dir, filename)
-            
-            # Vérifier si le fichier existe déjà pour éviter de le retélécharger
-            if not os.path.exists(file_path):
-                stream.download(output_path=download_dir, filename=filename)
-            
-            # Enregistrer le téléchargement dans l'historique si l'utilisateur est connecté
+                file_path.unlink(missing_ok=True)
+                raise ValueError(
+                    "La taille du fichier dépasse la limite autorisée (100 Mo)."
+                )
+
             if request.user.is_authenticated:
-                self._record_download(request.user, yt, stream, file_path, file_size)
-            
-            # Renvoyer le fichier en téléchargement
-            response = FileResponse(open(file_path, 'rb'), as_attachment=True)
-            response['Content-Disposition'] = f'attachment; filename="{filename}"'
-            return response
-            
-        except Exception as e:
-            logger.error(f"Erreur lors du téléchargement: {str(e)}")
-            messages.error(request, f"Erreur lors du téléchargement: {str(e)}")
-            return redirect('home')
-    
-    def _extract_video_id(self, url):
-        """Extrait l'ID de la vidéo à partir d'une URL YouTube."""
-        patterns = [
-            r'(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})',
-            r'youtube\.com\/shorts\/([^\/\?&]+)'
-        ]
-        
-        for pattern in patterns:
-            match = re.search(pattern, url)
+                self._record_download(
+                    request.user, info, download_type, file_path, file_size, request
+                )
+
+            return FileResponse(
+                file_path.open("rb"),
+                as_attachment=True,
+                filename=file_path.name,
+                content_type="application/octet-stream",
+            )
+        except InvalidYouTubeURL as exc:
+            messages.error(request, str(exc))
+        except DownloadError:
+            logger.exception("Erreur yt-dlp pendant le téléchargement")
+            messages.error(
+                request,
+                "Le téléchargement a échoué. Vérifiez que la vidéo est disponible.",
+            )
+        except (OSError, ValueError) as exc:
+            logger.exception("Erreur locale pendant le téléchargement")
+            messages.error(request, str(exc))
+        except Exception:
+            logger.exception("Erreur inattendue pendant le téléchargement")
+            messages.error(
+                request, "Une erreur inattendue est survenue pendant le téléchargement."
+            )
+        return redirect("home")
+
+    @staticmethod
+    def _extract_video_id(url):
+        """Retourne l'identifiant d'une vidéo YouTube, sans accepter d'autre domaine."""
+        if not url or len(url) > 2048:
+            raise InvalidYouTubeURL("Veuillez fournir une URL YouTube valide.")
+
+        parsed = urlparse(url)
+        hostname = (parsed.hostname or "").lower().removeprefix("www.")
+        if parsed.scheme not in {"http", "https"} or hostname not in YOUTUBE_HOSTS:
+            raise InvalidYouTubeURL("Seules les URL YouTube sont acceptées.")
+
+        video_id = None
+        if hostname == "youtu.be":
+            video_id = parsed.path.strip("/").split("/")[0]
+        elif parsed.path == "/watch":
+            video_id = parse_qs(parsed.query).get("v", [None])[0]
+        else:
+            match = re.match(r"^/(?:shorts|embed|v)/([^/?#]+)", parsed.path)
             if match:
-                return match.group(1)
-        return None
-    
-    def _record_search(self, user, yt, video_id):
-        """Enregistre une recherche dans l'historique de l'utilisateur."""
-        from .models import SearchHistory
-        
+                video_id = match.group(1)
+
+        if not video_id or not VIDEO_ID_RE.fullmatch(video_id):
+            raise InvalidYouTubeURL(
+                "L'URL ne contient pas un identifiant de vidéo YouTube valide."
+            )
+        return video_id
+
+    @classmethod
+    def _extract_video_info(cls, url):
+        video_id = cls._extract_video_id(url)
+        canonical_url = f"https://www.youtube.com/watch?v={video_id}"
+        options = {
+            "quiet": True,
+            "no_warnings": True,
+            "noplaylist": True,
+            "skip_download": True,
+        }
+        with YoutubeDL(options) as ydl:
+            info = ydl.extract_info(canonical_url, download=False)
+        if not info or info.get("_type") == "playlist":
+            raise DownloadError("La ressource demandée n'est pas une vidéo unique.")
+
+        def format_summary(item):
+            return {
+                "format_id": str(item.get("format_id", "")),
+                "ext": item.get("ext", ""),
+                "resolution": item.get("resolution")
+                or item.get("format_note")
+                or "audio",
+                "height": item.get("height") or 0,
+                "fps": item.get("fps") or 0,
+                "filesize": item.get("filesize") or item.get("filesize_approx") or 0,
+                "abr": item.get("abr") or 0,
+            }
+
+        formats = info.get("formats", [])
+        return {
+            "id": info.get("id", video_id),
+            "title": info.get("title") or "Sans titre",
+            "description": info.get("description") or "",
+            "thumbnail": info.get("thumbnail") or "",
+            "duration": info.get("duration") or 0,
+            "uploader": info.get("uploader") or info.get("channel") or "",
+            "video_formats": sorted(
+                [
+                    format_summary(item)
+                    for item in formats
+                    if item.get("vcodec") not in (None, "none")
+                ],
+                key=lambda item: (item["height"], item["filesize"]),
+                reverse=True,
+            ),
+            "audio_formats": sorted(
+                [
+                    format_summary(item)
+                    for item in formats
+                    if item.get("vcodec") == "none"
+                    and item.get("acodec") not in (None, "none")
+                ],
+                key=lambda item: (item["abr"], item["filesize"]),
+                reverse=True,
+            ),
+        }
+
+    @staticmethod
+    def _download_with_ytdlp(url, info, download_type, format_id=None):
+        output_dir = Path(settings.MEDIA_ROOT) / "downloads"
+        output_dir.mkdir(parents=True, exist_ok=True)
+        video_id = info["id"]
+        title = slugify(info.get("title") or "video")[:80] or "video"
+        output_stem = f"{title}-{video_id}"
+        output_template = str(output_dir / f"{output_stem}.%(ext)s")
+
+        options = {
+            "quiet": True,
+            "no_warnings": True,
+            "noplaylist": True,
+            "restrictfilenames": True,
+            "max_filesize": MAX_FILE_SIZE,
+            "outtmpl": output_template,
+            "overwrites": False,
+        }
+        if download_type == Download.AUDIO:
+            options.update(
+                {
+                    "format": (
+                        f"{format_id}/bestaudio/best" if format_id else "bestaudio/best"
+                    ),
+                    "postprocessors": [
+                        {
+                            "key": "FFmpegExtractAudio",
+                            "preferredcodec": "mp3",
+                            "preferredquality": "192",
+                        }
+                    ],
+                }
+            )
+        else:
+            options.update(
+                {
+                    "format": (
+                        f"{format_id}+bestaudio/{format_id}/best"
+                        if format_id
+                        else "bestvideo[ext=mp4][height<=720]+bestaudio[ext=m4a]/best[ext=mp4][height<=720]/best"
+                    ),
+                    "merge_output_format": "mp4",
+                }
+            )
+
+        with YoutubeDL(options) as ydl:
+            ydl.download([url])
+
+        candidates = [
+            path
+            for path in output_dir.glob(f"{output_stem}.*")
+            if path.is_file() and not path.name.endswith((".part", ".ytdl"))
+        ]
+        if not candidates:
+            raise DownloadError("yt-dlp n'a produit aucun fichier.")
+        return max(candidates, key=lambda path: path.stat().st_mtime)
+
+    @staticmethod
+    def _format_duration(seconds):
+        if not seconds:
+            return "Durée inconnue"
+        minutes, remaining_seconds = divmod(int(seconds), 60)
+        hours, minutes = divmod(minutes, 60)
+        if hours:
+            return f"{hours}:{minutes:02d}:{remaining_seconds:02d}"
+        return f"{minutes}:{remaining_seconds:02d}"
+
+    @staticmethod
+    def _record_search(user, info, video_id):
         SearchHistory.objects.create(
             user=user,
             video_id=video_id,
-            title=yt.title,
-            thumbnail_url=yt.thumbnail_url,
-            duration=yt.length,
-            channel=yt.author
+            title=(info.get("title") or "Sans titre")[:255],
+            thumbnail_url=info.get("thumbnail") or "",
+            duration=max(int(info.get("duration") or 0), 0),
+            channel=(info.get("uploader") or info.get("channel") or "")[:255],
         )
-    
-    def _record_download(self, user, yt, stream, file_path, file_size):
-        """Enregistre un téléchargement dans l'historique de l'utilisateur."""
-        from .models import Download, DownloadLimit
-        
-        # Créer l'entrée de téléchargement
-        download = Download.objects.create(
+
+    @staticmethod
+    def _record_download(user, info, download_type, file_path, file_size, request):
+        relative_path = file_path.relative_to(Path(settings.MEDIA_ROOT)).as_posix()
+        Download.objects.create(
             user=user,
-            video_id=yt.video_id,
-            title=yt.title,
-            download_type=Download.VIDEO if hasattr(stream, 'resolution') else Download.AUDIO,
-            quality=getattr(stream, 'resolution', getattr(stream, 'abr', 'N/A')),
-            file_path=file_path,
+            video_id=info["id"],
+            title=(info.get("title") or "Sans titre")[:255],
+            download_type=download_type,
+            quality=(
+                "audio 192 kb/s" if download_type == Download.AUDIO else "jusqu'à 720p"
+            ),
+            file_path=relative_path,
             file_size=file_size,
-            ip_address=self.request.META.get('REMOTE_ADDR'),
-            user_agent=self.request.META.get('HTTP_USER_AGENT', '')
+            ip_address=request.META.get("REMOTE_ADDR"),
+            user_agent=request.META.get("HTTP_USER_AGENT", "")[:1000],
         )
-        
-        # Mettre à jour le compteur de téléchargements
-        download_limit, created = DownloadLimit.objects.get_or_create(user=user)
-        download_limit.record_download()
-    
-    def _check_download_limits(self, user):
-        """Vérifie si l'utilisateur peut effectuer un nouveau téléchargement."""
-        from .models import DownloadLimit
-        
-        download_limit, created = DownloadLimit.objects.get_or_create(user=user)
-        return download_limit.can_download()
+
+    @staticmethod
+    def _check_download_limits(user):
+        with transaction.atomic():
+            limit, _ = DownloadLimit.objects.select_for_update().get_or_create(
+                user=user
+            )
+            return limit.reserve_download()
 
 
 class DownloadHistoryView(ListView):
-    """Affiche l'historique des téléchargements de l'utilisateur."""
     model = Download
-    template_name = 'downloader/history.html'
-    context_object_name = 'downloads'
+    template_name = "downloader/history.html"
+    context_object_name = "downloads"
     paginate_by = 20
-    
+
     @method_decorator(login_required)
     def dispatch(self, *args, **kwargs):
         return super().dispatch(*args, **kwargs)
-    
+
     def get_queryset(self):
-        return Download.objects.filter(user=self.request.user).order_by('-created_at')
+        return Download.objects.filter(user=self.request.user).order_by("-created_at")
 
 
 class DownloadDetailView(DetailView):
-    """Affiche les détails d'un téléchargement spécifique."""
     model = Download
-    template_name = 'downloader/download_detail.html'
-    context_object_name = 'download'
-    
+    template_name = "downloader/download_detail.html"
+    context_object_name = "download"
+
     @method_decorator(login_required)
     def dispatch(self, *args, **kwargs):
         return super().dispatch(*args, **kwargs)
-    
+
     def get_queryset(self):
         return Download.objects.filter(user=self.request.user)
 
 
 @require_http_methods(["POST"])
+@login_required
 def delete_download(request, pk):
-    """Supprime un téléchargement de l'historique."""
-    if not request.user.is_authenticated:
-        return JsonResponse({'success': False, 'error': 'Non authentifié'}, status=403)
-    
-    try:
-        download = Download.objects.get(pk=pk, user=request.user)
-        
-        # Supprimer le fichier s'il existe
-        if download.file_path and os.path.exists(download.file_path):
-            try:
-                os.remove(download.file_path)
-            except OSError as e:
-                logger.error(f"Erreur lors de la suppression du fichier {download.file_path}: {str(e)}")
-        
-        # Supprimer l'entrée de la base de données
-        download.delete()
-        
-        return JsonResponse({'success': True})
-    
-    except Download.DoesNotExist:
-        return JsonResponse({'success': False, 'error': 'Téléchargement non trouvé'}, status=404)
-    except Exception as e:
-        logger.error(f"Erreur lors de la suppression du téléchargement: {str(e)}")
-        return JsonResponse({'success': False, 'error': str(e)}, status=500)
+    """Supprime un téléchargement de l'historique et son fichier associé."""
+    download = get_object_or_404(Download, pk=pk, user=request.user)
+    if download.file_path:
+        media_root = Path(settings.MEDIA_ROOT).resolve()
+        file_path = (media_root / download.file_path).resolve()
+        if media_root == file_path or media_root not in file_path.parents:
+            logger.warning(
+                "Chemin de fichier refusé pour le téléchargement %s", download.pk
+            )
+            return JsonResponse(
+                {"success": False, "error": "Chemin de fichier invalide"}, status=400
+            )
+        try:
+            file_path.unlink(missing_ok=True)
+        except OSError:
+            logger.exception("Impossible de supprimer le fichier %s", file_path)
+
+    download.delete()
+    return JsonResponse({"success": True})
 
 
 def about(request):
-    """Page À propos."""
-    context = {
-        'title': 'À propos de LiteDL',
-        'description': 'Découvrez LiteDL, le service de téléchargement de vidéos YouTube simple et rapide.'
-    }
-    return render(request, 'downloader/about.html', context)
+    return render(request, "about.html", {"title": "À propos de LiteDL"})
 
 
 def terms(request):
-    """Page des conditions d'utilisation."""
-    context = {
-        'title': 'Conditions d\'utilisation',
-        'description': 'Conditions générales d\'utilisation du service LiteDL.'
-    }
-    return render(request, 'downloader/terms.html', context)
+    return render(request, "terms.html", {"title": "Conditions d'utilisation"})
 
 
 def privacy(request):
-    """Page de politique de confidentialité."""
-    context = {
-        'title': 'Politique de confidentialité',
-        'description': 'Comment nous protégeons vos données personnelles sur LiteDL.'
-    }
-    return render(request, 'downloader/privacy.html', context)
+    return render(request, "privacy.html", {"title": "Politique de confidentialité"})
